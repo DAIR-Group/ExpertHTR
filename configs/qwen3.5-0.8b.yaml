@@ -1,0 +1,9 @@
+# ExpertHTR on Qwen3.5-0.8B: full fine-tuning from the stage-1 dense multitask checkpoint.
+extends: base.yaml
+
+run:
+  name: experthtr_qwen3.5-0.8b
+
+model:
+  family: qwen3_5
+  checkpoint: checkpoints/qwen3.5-0.8b-dense

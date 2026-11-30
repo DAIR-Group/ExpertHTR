@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use ExpertHTR, please cite the accompanying manuscript."
-title: "ExpertHTR: Unified Multi-Task Learning with Language-Guided Experts for Handwritten Text Recognition"
-version: 0.1.0
+title: "ExpertHTR: Structure-Aware Multitask Supervision and Pointer-Guided Fine-Grained Experts for Page-Level Handwritten Text Recognition"
+version: 1.0.0
 license: Apache-2.0
 authors:
   - family-names: Dang

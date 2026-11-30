@@ -1,0 +1,98 @@
+# ExpertHTR settings. The backbone configs (qwen3.5-0.8b.yaml, qwen3.5-2b.yaml, churro-3b.yaml)
+# extend this file and change only what differs. Usually you only edit the paths in `model`
+# and `data`; everything else reproduces the paper.
+#
+# Any value can be changed for one run without editing a file:
+#   experthtr train --config configs/qwen3.5-0.8b.yaml --set run.name=my_run train.batch_size=2
+# Relative paths are relative to the repository root.
+
+run:
+  name: experthtr                 # outputs go to <output_dir>/<name>/
+  output_dir: runs
+  seed: 43
+
+model:
+  family: qwen3_5                 # qwen3_5 | qwen3_5_hf | qwen2_5_vl (see README, "Backbones")
+  checkpoint: checkpoints/qwen3.5-0.8b-dense   # qwen3_5: stage-1 dense multitask checkpoint
+  hf_dir: null                    # qwen3_5_hf / qwen2_5_vl: Hugging Face model directory
+  adapter: null                   # qwen3_5_hf / qwen2_5_vl: stage-1 LoRA adapter, merged at load
+  dtype: bf16                     # bf16 | fp32
+  attn_implementation: sdpa
+
+data:
+  root: data/experthtr            # image paths in the JSONL files are relative to this folder
+  train: page_multitask/train.jsonl
+  valid: page_multitask/valid.jsonl
+  test: page_multitask/test.jsonl
+  exclude_sources: [Eparchos]     # metadata.source_dataset values to leave out
+  min_pixels: 589824              # page area after resizing (pixels)
+  max_pixels: 1572864
+  max_aspect_ratio: 200
+  thumbnail: null                 # shrink the longest side to this many pixels before resizing
+  max_text_length: 2560           # tokens per record, image tokens included
+  strip_template_newline: false   # true for chat templates that end an answer with "<|im_end|>\n"
+  num_workers: 8
+
+pfmoe:                            # Sec. 3.4 of the paper
+  layers: [7, 11, 15, 19]         # decoder layers with PF-MoE (must be full-attention layers)
+  experts: 4
+  expert_hidden: 896              # experts x expert_hidden = width of one backbone FFN
+  gate_bias: 2.0                  # initial correction-gate bias: sigmoid(2) = 0.88, starts open
+  init_std: 0.02
+  init_seed: 1235                 # initial weights of the new modules
+
+cells:
+  convnext_weights: checkpoints/convnext_tiny-983f1562.pth   # torchvision ImageNet ConvNeXt-Tiny
+  strides: [8, 16, 32]            # 16 + 4 + 1 = 21 cells per 32-pixel visual token
+  dim: 256
+  local_blocks: 2                 # residual 3x3 depth-wise blocks per stride
+  row_kernel: 9                   # one 1 x 9 block along the text line
+  resample_px: null               # churro-3B: 32 (its 28-pixel visual tokens are resampled)
+
+pointer:
+  top_k: 16                       # cells read per generated token
+  dim: 128                        # width of the pointer query and key
+  noise: 1.0                      # Gumbel noise on the choice, training only
+
+evidence:
+  heads: 4                        # evidence-attention heads (cells.dim must be divisible by it)
+
+loss:
+  eos_weight: 4.0                 # weight of the end token of page transcriptions
+  load_balance: 0.01              # Switch load-balancing loss
+  load_balance_warmup: 0.10       # linear warm-up of the load-balancing weight, fraction of an epoch
+
+train:
+  epochs: 1
+  scheduler_epochs: 3             # cosine horizon (longer than the run: the decay is not finished)
+  batch_size: 4
+  grad_accum: 8                   # effective batch = batch_size x grad_accum = 32
+  lr_backbone: 4.0e-6             # backbone, or its LoRA branches when train.lora is set
+  lr_new: 1.0e-4                  # PF-MoE modules
+  weight_decay: 0.01
+  warmup_steps: 40
+  grad_clip: 1.0
+  gradient_checkpointing: false   # true saves memory, about 30% slower
+  fp32_master: true               # full fine-tuning: float32 master copies of the bf16 backbone
+  lora: null                      # {r, alpha, dropout, targets}: freeze the backbone, train LoRA
+  log_every: 32                   # optimizer steps between log lines
+  final_eval: test                # split evaluated with the last checkpoint: test | valid | none
+
+eval:
+  batch_size: 4
+  max_new_tokens: 1024            # greedy decoding
+  loop_guard:                     # flags pages whose output ends in a repetition loop
+    ngram: 3
+    window: 96
+    threshold: 0.60
+    min_tokens: 128
+    consecutive: 2
+
+transcribe:
+  prompt: null                    # Page Transcription instruction used in training (see README)
+
+wandb:
+  enabled: false                  # run `wandb login` first; only numbers are uploaded
+  project: experthtr
+  entity: null
+  mode: online

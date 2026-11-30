@@ -1,0 +1,32 @@
+# ExpertHTR on Qwen3.5-2B: the stage-1 LoRA is merged at load, the backbone is frozen, and a new
+# LoRA (r 64) is trained together with PF-MoE for one epoch.
+extends: base.yaml
+
+run:
+  name: experthtr_qwen3.5-2b
+
+model:
+  family: qwen3_5_hf
+  hf_dir: checkpoints/Qwen3.5-2B                  # Qwen/Qwen3.5-2B
+  adapter: checkpoints/qwen3.5-2b-stage1-lora     # stage-1 LoRA (PEFT format)
+
+data:
+  min_pixels: 65536
+  max_pixels: 16777216
+  thumbnail: 1280
+  max_text_length: 2816
+  strip_template_newline: true
+
+pfmoe:
+  expert_hidden: 1536             # 4 x 1536 = 6144, one FFN of Qwen3.5-2B
+
+train:
+  batch_size: 4
+  grad_accum: 8
+  lr_backbone: 1.0e-4             # LoRA branches
+  fp32_master: false
+  lora: {r: 64, alpha: 128, dropout: 0.05,
+         targets: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
+
+eval:
+  batch_size: 8

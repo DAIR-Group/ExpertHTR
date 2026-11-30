@@ -1,0 +1,37 @@
+# ExpertHTR on churro-3B (Qwen2.5-VL-3B): the stage-1 LoRA is merged at load, the backbone is
+# frozen, and a new LoRA (r 64) is trained together with PF-MoE for one epoch.
+extends: base.yaml
+
+run:
+  name: experthtr_churro-3b
+
+model:
+  family: qwen2_5_vl
+  hf_dir: checkpoints/churro-3B                   # stanford-oval/churro-3B
+  adapter: checkpoints/churro-3b-stage1-lora      # stage-1 LoRA (PEFT format)
+
+data:
+  min_pixels: 200704              # 256 x 28 x 28
+  max_pixels: 1003520             # 1280 x 28 x 28
+  thumbnail: 1280
+  max_text_length: 2816
+  strip_template_newline: true
+
+pfmoe:
+  layers: [11, 17, 23, 29]        # same relative depth as 7, 11, 15, 19 of 24 layers
+  expert_hidden: 2752             # 4 x 2752 = 11008, one FFN of churro-3B
+
+cells:
+  resample_px: 32                 # 28-pixel visual tokens are resampled to 32 pixels
+
+train:
+  batch_size: 2
+  grad_accum: 16
+  lr_backbone: 1.0e-4             # LoRA branches
+  fp32_master: false
+  lora: {r: 64, alpha: 128, dropout: 0.05,
+         targets: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
+
+eval:
+  batch_size: 8
+  max_new_tokens: 1280
